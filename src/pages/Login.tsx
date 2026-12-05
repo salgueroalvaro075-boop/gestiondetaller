@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { errMsg } from '../lib/errors'
 import { WORKSHOP } from '../lib/constants'
+import { InstallButton } from '../components/PwaUI'
 
 export default function Login() {
   const { session, profile, signIn } = useAuth()
@@ -39,6 +40,7 @@ export default function Login() {
             {error && <div className="error-box" role="alert"><p>{error}</p></div>}
             <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
           </form>
+          <InstallButton variant="primary" />
         </div>
       </div>
     </div>

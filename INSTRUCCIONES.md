@@ -57,3 +57,13 @@ No necesitas CLI de Supabase, Edge Functions ni el Table Editor.
 - El administrador no puede restablecer la contraseña de otro usuario desde el sistema (requeriría la clave `service_role`, que no se usa). Para eso: Supabase → Authentication → Users.
 - Los pagos registrados no se editan ni se eliminan desde el sistema (protege el historial).
 - La búsqueda de órdenes, clientes y camiones se hace sobre los últimos 1.000–2.000 registros cargados.
+
+## Instalar la aplicación (celular, tablet o computadora)
+
+La aplicación es instalable (PWA). Abre la URL de Vercel (siempre con https):
+
+- **Android (Chrome):** aparece el botón **Instalar aplicación** en el menú lateral y en la pantalla de ingreso; o menú ⋮ → *Instalar aplicación*.
+- **iPhone / iPad (Safari):** Compartir → *Agregar a pantalla de inicio*. (Apple no permite el botón automático; el botón de la app muestra estos pasos.)
+- **Computadora (Chrome o Edge):** botón **Instalar aplicación**, o el ícono de instalar en la barra de direcciones.
+
+Al instalarla se abre en su propia ventana, con su ícono. Requiere internet para consultar y guardar datos (se guardan solo la pantalla y los archivos de la app, nunca los datos del taller). Si no hay conexión, aparece un aviso. Cuando publiques una versión nueva, aparecerá "Actualizar ahora".

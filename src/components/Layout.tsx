@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { NAV } from '../lib/permissions'
 import { ROLE_LABELS, WORKSHOP } from '../lib/constants'
+import { InstallButton } from './PwaUI'
 
 export function Layout() {
   const { profile, signOut } = useAuth()
@@ -44,6 +45,7 @@ export function Layout() {
             <strong>{profile.full_name || profile.email}</strong>
             <span>{ROLE_LABELS[profile.role]}{profile.specialty ? ` · ${profile.specialty}` : ''}</span>
           </div>
+          <InstallButton />
           <button className="btn btn-sm btn-ghost" onClick={() => void signOut()}>Cerrar sesión</button>
         </div>
       </aside>
