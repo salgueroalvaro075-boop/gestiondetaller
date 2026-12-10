@@ -27,11 +27,11 @@ export default function Login() {
         <div className="hazard" aria-hidden="true" />
         <div className="login-body">
           <h1>{WORKSHOP.name}</h1>
-          <p className="muted">Ingresa con tu correo y contraseña.</p>
+          <p className="muted">Ingresa con tu ID de usuario y contraseña.</p>
           <form onSubmit={submit} className="stack">
             <label className="field">
-              <span className="field-label">Correo electrónico</span>
-              <input className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+              <span className="field-label">ID de usuario o correo</span>
+              <input className="input" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
             </label>
             <label className="field">
               <span className="field-label">Contraseña</span>

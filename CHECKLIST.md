@@ -18,3 +18,14 @@ Este código se escribió sin poder compilarlo ni ejecutarlo. Nada de esto está
 - [ ] Pagos: solo admin; saldo = aprobado − pagado.
 - [ ] Documentos: subir/abrir/eliminar; técnico solo ve los de sus trabajos; bucket privado.
 - [ ] Dashboard, historiales y reportes muestran datos según el rol.
+
+## Pruebas de la versión 3
+- [ ] Tras volver a ejecutar `schema.sql` no hay errores y los datos anteriores siguen ahí.
+- [ ] Cliente: solo pide nombre, teléfono y observaciones; se puede editar después.
+- [ ] Camión: marca con lista (Volvo, Volvo VN, Renault, Otros), sin kilometraje; se puede editar. Cambiar el cliente de un camión con órdenes muestra un error claro.
+- [ ] Un técnico edita un cliente/camión que él registró, pero no los de otros.
+- [ ] Trabajo con precio; el resumen de costos de la orden suma trabajos + repuestos; el PDF muestra el precio del trabajo y el total general.
+- [ ] Técnico anota repuesto con cantidad (sin precio) y no ve precios en ninguna pantalla; con "Añadir cantidad" 5 + 3 = 8.
+- [ ] Administrador/jefe ponen precio a los repuestos desde la orden.
+- [ ] Crear usuario con nombre + ID + contraseña; ingresa con ese ID. ID repetido da error claro.
+- [ ] Asignar un trabajo al administrador y a un recepcionista; lo ven en "Mis trabajos" y pueden actualizarlo.

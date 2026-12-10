@@ -7,12 +7,12 @@ export interface ReportPdfData {
   orderNumber: number
   entryDate: string
   finishedDate: string | null
-  client: { name: string; document_id: string | null; phone: string | null; email: string | null; address: string | null }
+  client: { name: string; phone: string | null }
   truck: { plate: string; brand: string; model: string; year: number | null; truck_type: string | null }
   entryMileage: number | null
   reportedProblem: string
   diagnosisPerformed: string | null
-  items: { description: string; specialty: string | null; status: ItemStatus; result: string | null; technicians: string[] }[]
+  items: { description: string; specialty: string | null; status: ItemStatus; result: string | null; price: number | null; technicians: string[] }[]
   parts: { description: string; quantity: number; unit_price: number | null; amount: number; item: string }[]
   technicians: string[]
   finalObservations: string | null
@@ -158,10 +158,7 @@ export function buildReportPdf(d: ReportPdfData): jsPDF {
   heading('Cliente')
   pairs([
     ['Nombre / razón social', d.client.name],
-    ['Documento / NIT', d.client.document_id ?? '—'],
     ['Teléfono', d.client.phone ?? '—'],
-    ['Correo electrónico', d.client.email ?? '—'],
-    ['Dirección', d.client.address ?? '—'],
   ])
 
   heading('Camión')
@@ -180,17 +177,28 @@ export function buildReportPdf(d: ReportPdfData): jsPDF {
   heading('Trabajos ejecutados')
   if (d.items.length === 0) paragraph('No se registraron trabajos.')
   else
+  {
     table(
-      ['Trabajo', 'Especialidad', 'Técnicos', 'Estado', 'Resultado'],
-      [34, 18, 20, 14, 34],
+      ['Trabajo', 'Especialidad', 'Técnicos', 'Estado', 'Resultado', 'Precio'],
+      [30, 15, 17, 13, 27, 14],
       d.items.map((i) => [
         i.description,
         i.specialty ?? '—',
         i.technicians.join(', ') || '—',
         ITEM_STATUS[i.status].label,
         i.result ?? '—',
+        money(i.price),
       ]),
+      [5],
     )
+    const jobsSum = d.items.reduce((s, i) => s + Number(i.price ?? 0), 0)
+    need(8)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(9.5)
+    doc.setTextColor(...INK)
+    doc.text(`Total trabajos: ${money(jobsSum)}`, W - M, y, { align: 'right' })
+    y += 7
+  }
 
   heading('Repuestos utilizados')
   if (d.parts.length === 0) paragraph('No se registraron repuestos.')
@@ -207,6 +215,16 @@ export function buildReportPdf(d: ReportPdfData): jsPDF {
     doc.setFontSize(9.5)
     doc.text(`Total repuestos: ${money(sum)}`, W - M, y, { align: 'right' })
     y += 7
+  }
+
+  {
+    const grand = d.items.reduce((s, i) => s + Number(i.price ?? 0), 0) + d.parts.reduce((s, p) => s + Number(p.amount), 0)
+    need(10)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(11)
+    doc.setTextColor(...INK)
+    doc.text(`TOTAL GENERAL: ${money(grand)}`, W - M, y, { align: 'right' })
+    y += 8
   }
 
   heading('Técnicos responsables')

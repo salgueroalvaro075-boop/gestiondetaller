@@ -7,15 +7,15 @@ import { useUI } from '../hooks/useUI'
 import { listClientOptions, listClients } from '../services/clients'
 import { listTrucks, saveTruck } from '../services/trucks'
 import { can } from '../lib/permissions'
-import { TRUCK_TYPES } from '../lib/constants'
-import { emptyToNull, fmtNum, numOrNull } from '../lib/format'
+import { TRUCK_BRANDS, TRUCK_TYPES } from '../lib/constants'
+import { emptyToNull, numOrNull } from '../lib/format'
 import { errMsg } from '../lib/errors'
 import type { Role, Truck } from '../types'
 
 async function loadClientChoices(role: Role) {
   if (role === 'tecnico') return listClientOptions()
   const all = await listClients()
-  return all.map((c) => ({ id: c.id, name: c.name, document_id: c.document_id }))
+  return all.map((c) => ({ id: c.id, name: c.name }))
 }
 
 export default function Trucks() {
@@ -46,7 +46,7 @@ export default function Trucks() {
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Placa</th><th>Marca y modelo</th><th>Año</th><th>Tipo</th><th className="num">Kilometraje</th>{role !== 'tecnico' && <th>Cliente</th>}<th /></tr></thead>
+            <thead><tr><th>Placa</th><th>Marca y modelo</th><th>Año</th><th>Tipo</th>{role !== 'tecnico' && <th>Cliente</th>}<th /></tr></thead>
             <tbody>
               {rows.map((t) => (
                 <tr key={t.id}>
@@ -54,11 +54,10 @@ export default function Trucks() {
                   <td>{t.brand} {t.model}</td>
                   <td>{t.year ?? '—'}</td>
                   <td>{t.truck_type ?? '—'}</td>
-                  <td className="num">{fmtNum(t.mileage)}</td>
                   {role !== 'tecnico' && <td>{t.client?.name ?? '—'}</td>}
                   <td className="row-actions">
                     {role !== 'tecnico' && <Link className="btn btn-sm" to={`/historial?placa=${encodeURIComponent(t.plate)}`}>Historial</Link>}
-                    {canEdit && <button className="btn btn-sm" onClick={() => setEditing(t)}>Editar</button>}
+                    {(canEdit || t.created_by === profile!.id) && <button className="btn btn-sm" onClick={() => setEditing(t)}>Editar</button>}
                   </td>
                 </tr>
               ))}
@@ -78,8 +77,7 @@ function TruckModal({ role, truck, onClose, onDone }: { role: Role; truck: Truck
   const { data: clients, loading } = useLoad(() => loadClientChoices(role), [role])
   const [f, setF] = useState({
     client_id: truck?.client_id ?? '', plate: truck?.plate ?? '', brand: truck?.brand ?? '', model: truck?.model ?? '',
-    year: truck?.year ? String(truck.year) : '', truck_type: truck?.truck_type ?? '',
-    mileage: truck?.mileage !== null && truck?.mileage !== undefined ? String(truck.mileage) : '', notes: truck?.notes ?? '',
+    year: truck?.year ? String(truck.year) : '', truck_type: truck?.truck_type ?? '', notes: truck?.notes ?? '',
   })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
@@ -91,7 +89,7 @@ function TruckModal({ role, truck, onClose, onDone }: { role: Role; truck: Truck
     try {
       await saveTruck({
         client_id: f.client_id, plate: f.plate, brand: f.brand.trim(), model: f.model.trim(),
-        year: numOrNull(f.year), truck_type: emptyToNull(f.truck_type), mileage: numOrNull(f.mileage), notes: emptyToNull(f.notes),
+        year: numOrNull(f.year), truck_type: emptyToNull(f.truck_type), notes: emptyToNull(f.notes),
       }, truck?.id)
       ui.success(truck ? 'Camión actualizado' : 'Camión registrado')
       onDone()
@@ -101,10 +99,10 @@ function TruckModal({ role, truck, onClose, onDone }: { role: Role; truck: Truck
   return (
     <Modal title={truck ? 'Editar camión' : 'Nuevo camión'} onClose={onClose}>
       <form onSubmit={submit} className="form-grid">
-        <Field label="Cliente propietario" wide hint={role === 'tecnico' ? '¿No aparece el cliente? Regístralo primero en Clientes.' : undefined}>
-          <select className="input" value={f.client_id} onChange={set('client_id')} required disabled={loading || Boolean(truck)}>
+        <Field label="Cliente propietario" wide hint={truck ? 'Solo se puede cambiar el cliente si el camión aún no tiene órdenes de trabajo.' : role === 'tecnico' ? '¿No aparece el cliente? Regístralo primero en Clientes.' : undefined}>
+          <select className="input" value={f.client_id} onChange={set('client_id')} required disabled={loading}>
             <option value="">{loading ? 'Cargando…' : 'Selecciona un cliente'}</option>
-            {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.document_id ? ` (${c.document_id})` : ''}</option>)}
+            {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
         <Field label="Placa"><input className="input" value={f.plate} onChange={set('plate')} required maxLength={20} style={{ textTransform: 'uppercase' }} /></Field>
@@ -114,10 +112,14 @@ function TruckModal({ role, truck, onClose, onDone }: { role: Role; truck: Truck
             {TRUCK_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </Field>
-        <Field label="Marca"><input className="input" value={f.brand} onChange={set('brand')} required maxLength={60} /></Field>
+        <Field label="Marca">
+          <select className="input" value={f.brand} onChange={set('brand')} required>
+            <option value="">Selecciona la marca</option>
+            {[...TRUCK_BRANDS, ...(f.brand && !TRUCK_BRANDS.includes(f.brand) ? [f.brand] : [])].map((b) => <option key={b} value={b}>{b}</option>)}
+          </select>
+        </Field>
         <Field label="Modelo"><input className="input" value={f.model} onChange={set('model')} required maxLength={60} /></Field>
         <Field label="Año (opcional)"><input className="input" type="number" min="1950" max="2100" value={f.year} onChange={set('year')} /></Field>
-        <Field label="Kilometraje"><input className="input" type="number" min="0" value={f.mileage} onChange={set('mileage')} /></Field>
         <Field label="Observaciones" wide><textarea className="input" rows={2} value={f.notes} onChange={set('notes')} /></Field>
         <div className="modal-actions field-wide">
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>

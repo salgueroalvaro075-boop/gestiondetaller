@@ -5,7 +5,7 @@ import type {
 } from '../types'
 
 const ORDER_SELECT =
-  '*, client:clients(name, document_id, phone, email, address), truck:trucks(plate, brand, model, year, truck_type), creator:profiles!created_by(full_name)'
+  '*, client:clients(name, phone), truck:trucks(plate, brand, model, year, truck_type), creator:profiles!created_by(full_name)'
 
 export async function listOrders(): Promise<WorkOrder[]> {
   const { data, error } = await supabase
@@ -94,6 +94,7 @@ export interface ItemInput {
   priority: Priority
   estimated_date: string | null
   notes: string | null
+  price: number | null
   result?: string | null
 }
 
@@ -127,16 +128,17 @@ export async function returnForCorrection(itemId: string): Promise<void> {
   check(error)
 }
 
-export async function listTechnicians(): Promise<(Profile & { pending: number })[]> {
-  const { data: techs, error } = await supabase
-    .from('profiles').select('*').eq('role', 'tecnico').eq('is_active', true).order('full_name')
+// Cualquier usuario activo puede asignarse a un trabajo (administrador, jefe, recepcionista o técnico)
+export async function listAssignable(): Promise<(Profile & { pending: number })[]> {
+  const { data: people, error } = await supabase
+    .from('profiles').select('*').eq('is_active', true).order('full_name')
   check(error)
   const { data: act, error: e2 } = await supabase
     .from('work_assignments').select('technician_id, status').eq('is_active', true).neq('status', 'finalizado')
   check(e2)
   const counts = new Map<string, number>()
   for (const a of (act ?? []) as { technician_id: string }[]) counts.set(a.technician_id, (counts.get(a.technician_id) ?? 0) + 1)
-  return ((techs ?? []) as Profile[]).map((t) => ({ ...t, pending: counts.get(t.id) ?? 0 }))
+  return ((people ?? []) as Profile[]).map((t) => ({ ...t, pending: counts.get(t.id) ?? 0 }))
 }
 
 // ---------- Mis trabajos (técnico) ----------
@@ -175,13 +177,12 @@ export async function listPartsByItem(itemId: string): Promise<Part[]> {
   return (data ?? []) as Part[]
 }
 
+// Administración / jefe de taller: con precios
 export interface PartInput { description: string; quantity: number; unit_price: number | null }
 
-export async function addPart(itemId: string, input: PartInput, technicianId?: string): Promise<void> {
-  const row: Record<string, unknown> = { ...input, work_item_id: itemId }
-  if (technicianId) row.technician_id = technicianId
+export async function addPart(itemId: string, input: PartInput): Promise<void> {
   // order_id lo completa la base de datos a partir del trabajo
-  const { error } = await supabase.from('parts_used').insert(row)
+  const { error } = await supabase.from('parts_used').insert({ ...input, work_item_id: itemId })
   check(error)
 }
 
@@ -193,6 +194,35 @@ export async function updatePart(id: string, input: PartInput): Promise<void> {
 export async function deletePart(id: string): Promise<void> {
   const { error } = await supabase.from('parts_used').delete().eq('id', id)
   check(error)
+}
+
+// Quien ejecuta el trabajo: solo descripción y cantidad, sin precios
+export async function listMyParts(itemId: string): Promise<Part[]> {
+  const { data, error } = await supabase.rpc('my_parts', { p_item: itemId })
+  check(error)
+  return ((data ?? []) as { id: string; description: string; quantity: number; technician_id: string | null; technician_name: string | null; created_at: string }[])
+    .map((r) => ({
+      id: r.id, order_id: '', work_item_id: itemId, technician_id: r.technician_id,
+      description: r.description, quantity: Number(r.quantity), unit_price: null, amount: 0,
+      created_at: r.created_at, technician: r.technician_name ? { full_name: r.technician_name } : null,
+    }))
+}
+
+export async function addMyPart(itemId: string, description: string, quantity: number): Promise<void> {
+  const { error } = await supabase.rpc('add_my_part', { p_item: itemId, p_description: description, p_quantity: quantity })
+  check(error)
+}
+
+export async function updateMyPart(partId: string, description: string, quantity: number): Promise<void> {
+  const { error } = await supabase.rpc('update_my_part', { p_part: partId, p_description: description, p_quantity: quantity })
+  check(error)
+}
+
+// Suma unidades a un repuesto ya anotado (5 + 3 = 8). Sirve para todos los roles.
+export async function addPartQuantity(partId: string, extra: number): Promise<number> {
+  const { data, error } = await supabase.rpc('add_part_quantity', { p_part: partId, p_extra: extra })
+  check(error)
+  return Number(data)
 }
 
 // ---------- Informe de reparación ----------

@@ -7,7 +7,7 @@ import { listClients } from '../services/clients'
 import { listTrucks, listTrucksByClient } from '../services/trucks'
 import { findOrderByNumber, listOrdersByClient, listOrdersByTruck } from '../services/orders'
 import { ORDER_STATUS } from '../lib/constants'
-import { fmtDate, fmtNum, orderLabel } from '../lib/format'
+import { fmtDate, orderLabel } from '../lib/format'
 import { errMsg } from '../lib/errors'
 import type { Truck, WorkOrder } from '../types'
 
@@ -76,8 +76,7 @@ function ByClient({ initial }: { initial: string }) {
         <>
           <Card title={c.name}>
             <dl className="kv-grid">
-              <KV label="Documento / NIT">{c.document_id ?? '—'}</KV><KV label="Teléfono">{c.phone ?? '—'}</KV>
-              <KV label="Correo">{c.email ?? '—'}</KV><KV label="Dirección">{c.address ?? '—'}</KV>
+              <KV label="Teléfono">{c.phone ?? '—'}</KV><KV label="Observaciones">{c.notes ?? '—'}</KV>
             </dl>
           </Card>
           <Card title="Camiones del cliente">
@@ -130,7 +129,7 @@ function ByTruck({ initial }: { initial: string }) {
           <Card title={`${selected.plate} · ${selected.brand} ${selected.model}`}>
             <dl className="kv-grid">
               <KV label="Cliente">{selected.client?.name ?? '—'}</KV><KV label="Año">{selected.year ?? '—'}</KV>
-              <KV label="Tipo">{selected.truck_type ?? '—'}</KV><KV label="Kilometraje registrado">{fmtNum(selected.mileage)}</KV>
+              <KV label="Tipo">{selected.truck_type ?? '—'}</KV>
             </dl>
           </Card>
           <Card title="Historial de reparaciones">

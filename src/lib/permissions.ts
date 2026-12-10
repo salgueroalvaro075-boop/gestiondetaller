@@ -8,7 +8,7 @@ export interface NavItem { to: string; label: string; roles: Role[] }
 
 export const NAV: NavItem[] = [
   { to: '/', label: 'Panel de control', roles: ALL },
-  { to: '/mis-trabajos', label: 'Mis trabajos', roles: ['tecnico'] },
+  { to: '/mis-trabajos', label: 'Mis trabajos', roles: ALL },
   { to: '/ordenes', label: 'Órdenes de trabajo', roles: FRONT },
   { to: '/clientes', label: 'Clientes', roles: ALL },
   { to: '/camiones', label: 'Camiones', roles: ALL },

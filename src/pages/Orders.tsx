@@ -90,12 +90,6 @@ export function NewOrderModal({ onClose, onDone, clientId, truckId }: {
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
 
-  const onTruck = (id: string) => {
-    setTruck(id)
-    const t = (trucks.data ?? []).find((x) => x.id === id)
-    if (t?.mileage !== null && t?.mileage !== undefined && !f.entry_mileage) setF({ ...f, entry_mileage: String(t.mileage) })
-  }
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!client || !truck) { ui.error('Selecciona el cliente y el camión.'); return }
@@ -117,11 +111,11 @@ export function NewOrderModal({ onClose, onDone, clientId, truckId }: {
         <Field label="Cliente" hint="¿Cliente nuevo? Regístralo antes en Clientes y su camión en Camiones.">
           <select className="input" value={client} onChange={(e) => { setClient(e.target.value); setTruck('') }} required disabled={loading || Boolean(clientId)}>
             <option value="">{loading ? 'Cargando…' : 'Selecciona un cliente'}</option>
-            {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.document_id ? ` (${c.document_id})` : ''}</option>)}
+            {(clients ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>
         <Field label="Camión">
-          <select className="input" value={truck} onChange={(e) => onTruck(e.target.value)} required disabled={!client || Boolean(truckId)}>
+          <select className="input" value={truck} onChange={(e) => setTruck(e.target.value)} required disabled={!client || Boolean(truckId)}>
             <option value="">{!client ? 'Primero elige un cliente' : trucks.loading ? 'Cargando…' : (trucks.data ?? []).length ? 'Selecciona un camión' : 'Este cliente no tiene camiones'}</option>
             {(trucks.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.plate} — {t.brand} {t.model}</option>)}
           </select>

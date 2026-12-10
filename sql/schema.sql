@@ -2,7 +2,8 @@
 -- SISTEMA DE GESTIÓN DE TALLER DE CAMIONES  ·  schema.sql
 -- Pegar UNA vez en: Supabase → SQL Editor → New query → Run
 -- Crea tablas, relaciones, triggers, seguridad (RLS) y el bucket privado.
--- Se puede volver a ejecutar sin perder datos (no borra tablas).
+-- Se puede volver a ejecutar sin perder datos (no borra tablas): sirve tanto
+-- para instalar desde cero como para ACTUALIZAR una base ya creada.
 -- =====================================================================
 
 -- =====================================================================
@@ -197,10 +198,17 @@ create table if not exists public.attachments (
 );
 
 -- =====================================================================
+-- 1b. AJUSTES DE VERSIÓN (columnas nuevas; no borran datos)
+-- =====================================================================
+alter table public.profiles   add column if not exists username text;
+alter table public.work_items add column if not exists price numeric(14,2) check (price is null or price >= 0);
+
+-- =====================================================================
 -- 2. ÍNDICES
 -- =====================================================================
 create unique index if not exists trucks_plate_uidx        on public.trucks (upper(trim(plate)));
 create unique index if not exists clients_document_uidx    on public.clients (lower(trim(document_id))) where document_id is not null and length(trim(document_id)) > 0;
+create unique index if not exists profiles_username_uidx on public.profiles (lower(username)) where username is not null;
 create index if not exists clients_name_idx                on public.clients (lower(name));
 create index if not exists trucks_client_idx               on public.trucks (client_id);
 create index if not exists work_orders_client_idx          on public.work_orders (client_id);
@@ -236,14 +244,14 @@ $$;
 
 create or replace function public.is_assigned_to_item(p_item uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.has_role('tecnico') and exists (
+  select public.current_role_name() is not null and exists (
     select 1 from public.work_assignments a
     where a.work_item_id = p_item and a.technician_id = auth.uid() and a.is_active)
 $$;
 
 create or replace function public.is_assigned_to_order(p_order uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.has_role('tecnico') and exists (
+  select public.current_role_name() is not null and exists (
     select 1 from public.work_assignments a
     join public.work_items i on i.id = a.work_item_id
     where i.order_id = p_order and a.technician_id = auth.uid() and a.is_active)
@@ -251,7 +259,7 @@ $$;
 
 create or replace function public.is_assigned_to_truck(p_truck uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select public.has_role('tecnico') and exists (
+  select public.current_role_name() is not null and exists (
     select 1 from public.work_assignments a
     join public.work_items i on i.id = a.work_item_id
     join public.work_orders o on o.id = i.order_id
@@ -263,21 +271,20 @@ returns boolean language plpgsql stable security definer set search_path = publi
 declare v_item uuid;
 begin
   if public.has_role('admin','jefe_taller') then return true; end if;
-  if public.has_role('recepcionista') then return p_name like 'orders/%'; end if;
-  if public.has_role('tecnico') then
-    if p_name ~ '^items/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/' then
-      v_item := substring(p_name from '^items/([0-9a-fA-F-]{36})/')::uuid;
-      return public.is_assigned_to_item(v_item);
-    end if;
+  if public.has_role('recepcionista') and p_name like 'orders/%' then return true; end if;
+  if p_name ~ '^items/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/' then
+    v_item := substring(p_name from '^items/([0-9a-fA-F-]{36})/')::uuid;
+    return public.is_assigned_to_item(v_item);
   end if;
   return false;
 end $$;
 
 -- Lista mínima de clientes (id y nombre) para que un técnico pueda registrar camiones
+drop function if exists public.list_client_options();
 create or replace function public.list_client_options()
-returns table (id uuid, name text, document_id text)
+returns table (id uuid, name text)
 language sql stable security definer set search_path = public as $$
-  select c.id, c.name, c.document_id from public.clients c
+  select c.id, c.name from public.clients c
   where public.current_role_name() is not null
   order by lower(c.name)
 $$;
@@ -305,9 +312,74 @@ language sql stable security definer set search_path = public as $$
   join public.trucks t      on t.id = o.truck_id
   where a.technician_id = auth.uid()
     and a.is_active
-    and public.has_role('tecnico')
+    and public.current_role_name() is not null
   order by a.assigned_at desc
 $$;
+
+-- =====================================================================
+-- 3b. REPUESTOS PARA QUIEN EJECUTA EL TRABAJO (sin precios)
+-- Quien tiene el trabajo asignado solo ve y anota descripción y cantidad.
+-- Los precios los pone y los ve únicamente administración / jefe de taller.
+-- =====================================================================
+create or replace function public.my_parts(p_item uuid)
+returns table (id uuid, description text, quantity numeric, technician_id uuid, technician_name text, created_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.description, p.quantity, p.technician_id, pr.full_name, p.created_at
+  from public.parts_used p
+  left join public.profiles pr on pr.id = p.technician_id
+  where p.work_item_id = p_item and public.is_assigned_to_item(p_item)
+  order by p.created_at
+$$;
+
+create or replace function public.add_my_part(p_item uuid, p_description text, p_quantity numeric)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not public.is_assigned_to_item(p_item) then raise exception 'No tienes este trabajo asignado'; end if;
+  if p_quantity is null or p_quantity <= 0 then raise exception 'La cantidad debe ser mayor que cero'; end if;
+  if p_description is null or length(trim(p_description)) = 0 then raise exception 'Escribe la descripción del repuesto'; end if;
+  insert into public.parts_used (work_item_id, description, quantity, technician_id)
+  values (p_item, trim(p_description), p_quantity, auth.uid())
+  returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.update_my_part(p_part uuid, p_description text, p_quantity numeric)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_item uuid; v_tech uuid;
+begin
+  select work_item_id, technician_id into v_item, v_tech from public.parts_used where id = p_part;
+  if v_item is null or v_tech is distinct from auth.uid() or not public.is_assigned_to_item(v_item) then
+    raise exception 'No puedes modificar este repuesto';
+  end if;
+  if exists (select 1 from public.work_items i join public.work_orders o on o.id = i.order_id
+             where i.id = v_item and o.status in ('finalizada','entregada','cancelada')) then
+    raise exception 'La orden está cerrada: no se pueden modificar repuestos';
+  end if;
+  if p_quantity is null or p_quantity <= 0 then raise exception 'La cantidad debe ser mayor que cero'; end if;
+  if p_description is null or length(trim(p_description)) = 0 then raise exception 'Escribe la descripción del repuesto'; end if;
+  update public.parts_used set description = trim(p_description), quantity = p_quantity where id = p_part;
+end $$;
+
+-- Suma más unidades a un repuesto ya anotado (ej. tenía 5 y necesito 3 más → queda en 8)
+create or replace function public.add_part_quantity(p_part uuid, p_extra numeric)
+returns numeric language plpgsql security definer set search_path = public as $$
+declare v_item uuid; v_tech uuid; v_new numeric;
+begin
+  select work_item_id, technician_id into v_item, v_tech from public.parts_used where id = p_part;
+  if v_item is null then raise exception 'El repuesto no existe'; end if;
+  if not (public.has_role('admin','jefe_taller')
+          or (v_tech is not distinct from auth.uid() and public.is_assigned_to_item(v_item))) then
+    raise exception 'No puedes modificar este repuesto';
+  end if;
+  if p_extra is null or p_extra <= 0 then raise exception 'La cantidad a añadir debe ser mayor que cero'; end if;
+  if exists (select 1 from public.work_items i join public.work_orders o on o.id = i.order_id
+             where i.id = v_item and o.status in ('finalizada','entregada','cancelada')) then
+    raise exception 'La orden está cerrada: no se pueden modificar repuestos';
+  end if;
+  update public.parts_used set quantity = quantity + p_extra where id = p_part returning quantity into v_new;
+  return v_new;
+end $$;
 
 -- =====================================================================
 -- 4. TRIGGERS Y REGLAS DE NEGOCIO
@@ -317,11 +389,12 @@ $$;
 create or replace function public.handle_new_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  insert into public.profiles (id, full_name, email, role)
+  insert into public.profiles (id, full_name, email, username, role)
   values (
     new.id,
     coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), split_part(new.email, '@', 1)),
     new.email,
+    nullif(lower(trim(new.raw_user_meta_data ->> 'username')), ''),
     'tecnico'
   )
   on conflict (id) do nothing;
@@ -341,6 +414,7 @@ begin
   if auth.uid() is null then return new; end if;   -- ejecución desde el SQL Editor
   new.id := old.id;
   new.email := old.email;
+  new.username := old.username;
   if not public.has_role('admin') then
     new.role := old.role;
     new.is_active := old.is_active;
@@ -382,6 +456,21 @@ begin
     execute format('create trigger a_audit_trg before insert or update on public.%I for each row execute function public.set_audit()', t);
   end loop;
 end $$;
+
+-- 4.3b Camiones: no se cambia el cliente de un camión que ya tiene órdenes (protege el historial)
+create or replace function public.trucks_guard()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.client_id is distinct from old.client_id
+     and exists (select 1 from public.work_orders o where o.truck_id = old.id) then
+    raise exception 'No se puede cambiar el cliente de un camión que ya tiene órdenes de trabajo';
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists b_trucks_guard_trg on public.trucks;
+create trigger b_trucks_guard_trg before update on public.trucks
+  for each row execute function public.trucks_guard();
 
 -- 4.4 Órdenes de trabajo
 create or replace function public.work_orders_guard()
@@ -455,8 +544,8 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
     if not exists (select 1 from public.profiles p
-                   where p.id = new.technician_id and p.role = 'tecnico' and p.is_active) then
-      raise exception 'El usuario seleccionado no es un técnico activo';
+                   where p.id = new.technician_id and p.is_active) then
+      raise exception 'El usuario seleccionado no está activo';
     end if;
     if exists (select 1 from public.work_items i join public.work_orders o on o.id = i.order_id
                where i.id = new.work_item_id and o.status in ('finalizada','entregada','cancelada')) then
@@ -563,11 +652,11 @@ begin
       raise exception 'La orden está cerrada: no se pueden registrar repuestos';
     end if;
     new.order_id := v_order;
-    if auth.uid() is not null and public.has_role('tecnico') then new.technician_id := auth.uid(); end if;
+    if auth.uid() is not null and not public.has_role('admin','jefe_taller') then new.technician_id := auth.uid(); end if;
   else
     new.order_id := old.order_id;
     new.work_item_id := old.work_item_id;
-    if auth.uid() is not null and public.has_role('tecnico') then new.technician_id := old.technician_id; end if;
+    if auth.uid() is not null and not public.has_role('admin','jefe_taller') then new.technician_id := old.technician_id; end if;
   end if;
   return new;
 end $$;
@@ -715,8 +804,10 @@ create policy clients_select on public.clients for select to authenticated
 create policy clients_insert on public.clients for insert to authenticated
   with check (public.has_role('admin','jefe_taller','recepcionista','tecnico'));
 create policy clients_update on public.clients for update to authenticated
-  using (public.has_role('admin','jefe_taller','recepcionista'))
-  with check (public.has_role('admin','jefe_taller','recepcionista'));
+  using (public.has_role('admin','jefe_taller','recepcionista')
+         or (public.current_role_name() is not null and created_by = auth.uid()))
+  with check (public.has_role('admin','jefe_taller','recepcionista')
+         or (public.current_role_name() is not null and created_by = auth.uid()));
 
 -- trucks --------------------------------------------------------------
 create policy trucks_select on public.trucks for select to authenticated
@@ -725,8 +816,10 @@ create policy trucks_select on public.trucks for select to authenticated
 create policy trucks_insert on public.trucks for insert to authenticated
   with check (public.has_role('admin','jefe_taller','recepcionista','tecnico'));
 create policy trucks_update on public.trucks for update to authenticated
-  using (public.has_role('admin','jefe_taller','recepcionista'))
-  with check (public.has_role('admin','jefe_taller','recepcionista'));
+  using (public.has_role('admin','jefe_taller','recepcionista')
+         or (public.current_role_name() is not null and created_by = auth.uid()))
+  with check (public.has_role('admin','jefe_taller','recepcionista')
+         or (public.current_role_name() is not null and created_by = auth.uid()));
 
 -- work_orders (el técnico NO tiene acceso directo: usa my_assignments()) -
 create policy orders_select on public.work_orders for select to authenticated
@@ -740,9 +833,9 @@ create policy orders_update on public.work_orders for update to authenticated
   with check (public.has_role('admin','jefe_taller')
               or (public.has_role('recepcionista') and status = 'pendiente_planificacion'));
 
--- work_items ----------------------------------------------------------
+-- work_items (quien ejecuta el trabajo NO lo lee directo: usa my_assignments(), así no ve el precio) --
 create policy items_select on public.work_items for select to authenticated
-  using (public.has_role('admin','jefe_taller','recepcionista') or public.is_assigned_to_item(id));
+  using (public.has_role('admin','jefe_taller','recepcionista'));
 create policy items_insert on public.work_items for insert to authenticated
   with check (public.has_role('admin','jefe_taller'));
 create policy items_update on public.work_items for update to authenticated
@@ -751,14 +844,14 @@ create policy items_update on public.work_items for update to authenticated
 -- work_assignments ----------------------------------------------------
 create policy assignments_select on public.work_assignments for select to authenticated
   using (public.has_role('admin','jefe_taller')
-         or (public.has_role('tecnico') and technician_id = auth.uid() and is_active));
+         or (technician_id = auth.uid() and is_active and public.current_role_name() is not null));
 create policy assignments_insert on public.work_assignments for insert to authenticated
   with check (public.has_role('admin','jefe_taller'));
 create policy assignments_update_staff on public.work_assignments for update to authenticated
   using (public.has_role('admin','jefe_taller')) with check (public.has_role('admin','jefe_taller'));
 create policy assignments_update_tech on public.work_assignments for update to authenticated
-  using (public.has_role('tecnico') and technician_id = auth.uid() and is_active)
-  with check (public.has_role('tecnico') and technician_id = auth.uid() and is_active);
+  using (technician_id = auth.uid() and is_active and public.current_role_name() is not null)
+  with check (technician_id = auth.uid() and is_active and public.current_role_name() is not null);
 
 -- repair_reports ------------------------------------------------------
 create policy reports_select on public.repair_reports for select to authenticated
@@ -768,15 +861,13 @@ create policy reports_insert on public.repair_reports for insert to authenticate
 create policy reports_update on public.repair_reports for update to authenticated
   using (public.has_role('admin','jefe_taller')) with check (public.has_role('admin','jefe_taller'));
 
--- parts_used ----------------------------------------------------------
+-- parts_used (solo administración; quien ejecuta el trabajo usa las funciones my_parts / add_my_part ...) --
 create policy parts_select on public.parts_used for select to authenticated
-  using (public.has_role('admin','jefe_taller') or public.is_assigned_to_item(work_item_id));
+  using (public.has_role('admin','jefe_taller'));
 create policy parts_insert on public.parts_used for insert to authenticated
-  with check (public.has_role('admin','jefe_taller') or public.is_assigned_to_item(work_item_id));
+  with check (public.has_role('admin','jefe_taller'));
 create policy parts_update on public.parts_used for update to authenticated
-  using (public.has_role('admin','jefe_taller')
-         or (public.is_assigned_to_item(work_item_id) and technician_id = auth.uid()))
-  with check (public.has_role('admin','jefe_taller') or public.is_assigned_to_item(work_item_id));
+  using (public.has_role('admin','jefe_taller')) with check (public.has_role('admin','jefe_taller'));
 create policy parts_delete on public.parts_used for delete to authenticated
   using (public.has_role('admin'));
 
@@ -810,17 +901,16 @@ create policy attachments_select on public.attachments for select to authenticat
   using (
     public.has_role('admin','jefe_taller')
     or (public.has_role('recepcionista') and order_id is not null)
-    or (public.has_role('tecnico') and (
-          (work_item_id is not null and public.is_assigned_to_item(work_item_id))
-       or (order_id is not null and public.is_assigned_to_order(order_id))
-       or (order_id is null and work_item_id is null and doc_type = 'manual')))
+    or (work_item_id is not null and public.is_assigned_to_item(work_item_id))
+    or (order_id is not null and public.is_assigned_to_order(order_id))
+    or (order_id is null and work_item_id is null and doc_type = 'manual' and public.current_role_name() is not null)
   );
 create policy attachments_insert on public.attachments for insert to authenticated
   with check (
     uploaded_by = auth.uid() and (
       public.has_role('admin','jefe_taller')
       or (public.has_role('recepcionista') and order_id is not null and work_item_id is null)
-      or (public.has_role('tecnico') and work_item_id is not null and public.is_assigned_to_item(work_item_id)))
+      or (work_item_id is not null and public.is_assigned_to_item(work_item_id)))
   );
 create policy attachments_update on public.attachments for update to authenticated
   using (public.has_role('admin','jefe_taller')) with check (public.has_role('admin','jefe_taller'));

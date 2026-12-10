@@ -47,9 +47,7 @@ export default function App() {
               <Route path="camiones" element={<Trucks />} />
               <Route path="documentos" element={<Documents />} />
               <Route path="perfil" element={<Profile />} />
-              <Route element={<ProtectedRoute roles={['tecnico']} />}>
-                <Route path="mis-trabajos" element={<MyJobs />} />
-              </Route>
+              <Route path="mis-trabajos" element={<MyJobs />} />
               <Route element={<ProtectedRoute roles={FRONT} />}>
                 <Route path="ordenes" element={<Orders />} />
                 <Route path="ordenes/:id" element={<OrderDetail />} />

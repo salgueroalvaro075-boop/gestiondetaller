@@ -9,7 +9,6 @@ export interface TruckInput {
   model: string
   year: number | null
   truck_type: string | null
-  mileage: number | null
   notes: string | null
 }
 

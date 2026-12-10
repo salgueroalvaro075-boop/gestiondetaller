@@ -13,6 +13,7 @@ export interface Profile {
   id: string
   full_name: string
   email: string | null
+  username: string | null
   role: Role
   specialty: string | null
   is_active: boolean
@@ -23,10 +24,7 @@ export interface Profile {
 export interface Client {
   id: string
   name: string
-  document_id: string | null
   phone: string | null
-  email: string | null
-  address: string | null
   notes: string | null
   created_by: string | null
   created_at: string
@@ -41,8 +39,8 @@ export interface Truck {
   model: string
   year: number | null
   truck_type: string | null
-  mileage: number | null
   notes: string | null
+  created_by: string | null
   created_at: string
   client?: { name: string } | null
 }
@@ -63,7 +61,7 @@ export interface WorkOrder {
   finished_at: string | null
   delivered_at: string | null
   created_at: string
-  client?: { name: string; document_id?: string | null; phone?: string | null; email?: string | null; address?: string | null } | null
+  client?: { name: string; phone?: string | null } | null
   truck?: { plate: string; brand: string; model: string; year?: number | null; truck_type?: string | null } | null
   creator?: { full_name: string } | null
 }
@@ -95,6 +93,7 @@ export interface WorkItem {
   estimated_date: string | null
   notes: string | null
   result: string | null
+  price: number | null
   finished_at: string | null
   created_at: string
   assignments?: WorkAssignment[]
@@ -132,7 +131,7 @@ export interface Part {
   technician_id: string | null
   description: string
   quantity: number
-  unit_price: number | null
+  unit_price: number | null   // null para quien ejecuta el trabajo (no ve precios)
   amount: number
   created_at: string
   technician?: { full_name: string } | null

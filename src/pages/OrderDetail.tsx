@@ -8,7 +8,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLoad } from '../hooks/useLoad'
 import { useUI } from '../hooks/useUI'
 import {
-  assignTechnician, createItem, getOrder, getReport, listItems, listPartsByOrder, listTechnicians,
+  assignTechnician, createItem, getOrder, getReport, listAssignable, listItems, listPartsByOrder,
   removeAssignment, returnForCorrection, saveReport, setOrderStatus, updateItem, updateOrder,
 } from '../services/orders'
 import { createQuote, listQuotesByOrder } from '../services/quotes'
@@ -16,11 +16,11 @@ import { getBalance, listPayments } from '../services/payments'
 import { buildReportPdf } from '../lib/pdf'
 import {
   ASSIGNMENT_STATUS, ITEM_STATUS, ORDER_STATUS, ORDER_STATUS_KEYS, PAYMENT_METHODS, PRIORITY_LABELS,
-  PRIORITY_TONE, QUOTE_STATUS, SPECIALTIES,
+  PRIORITY_TONE, QUOTE_STATUS, ROLE_LABELS, SPECIALTIES,
 } from '../lib/constants'
 import { emptyToNull, fmtDate, fmtDateTime, fmtMoney, fmtNum, numOrNull, orderLabel, quoteLabel } from '../lib/format'
 import { errMsg } from '../lib/errors'
-import type { OrderStatus, Priority, WorkAssignment, WorkItem, WorkOrder } from '../types'
+import type { OrderStatus, Part, Priority, WorkAssignment, WorkItem, WorkOrder } from '../types'
 
 export default function OrderDetail() {
   const { id = '' } = useParams()
@@ -33,6 +33,7 @@ export default function OrderDetail() {
   const order = useLoad(() => getOrder(id), [id])
   const items = useLoad(() => listItems(id), [id])
   const quotes = useLoad(() => listQuotesByOrder(id), [id])
+  const parts = useLoad(() => (isStaff ? listPartsByOrder(id) : Promise.resolve([] as Part[])), [id, isStaff])
 
   const [editOrder, setEditOrder] = useState(false)
   const [itemModal, setItemModal] = useState<WorkItem | 'new' | null>(null)
@@ -45,6 +46,8 @@ export default function OrderDetail() {
   if (order.loading && !o) return <Spinner />
   if (order.error || !o) return <ErrorBox text={order.error ?? 'No se encontró la orden.'} onRetry={() => void order.reload()} />
 
+  const jobsTotal = (items.data ?? []).reduce((s, i) => s + Number(i.price ?? 0), 0)
+  const partsTotal = (parts.data ?? []).reduce((s, p) => s + Number(p.amount), 0)
   const closed = o.status === 'finalizada' || o.status === 'entregada' || o.status === 'cancelada'
   const canEditOrder = isStaff || (role === 'recepcionista' && o.status === 'pendiente_planificacion')
 
@@ -127,7 +130,19 @@ export default function OrderDetail() {
 
       {isStaff && (
         <Card title="Repuestos utilizados">
-          <PartsPanel orderId={o.id} items={items.data ?? []} role={role} userId={profile!.id} readOnly={closed || (items.data ?? []).length === 0} />
+          <PartsPanel mode="staff" orderId={o.id} items={items.data ?? []} role={role} userId={profile!.id}
+            readOnly={closed || (items.data ?? []).length === 0} onChange={() => void parts.reload()} />
+        </Card>
+      )}
+
+      {isStaff && (
+        <Card title="Resumen de costos">
+          <div className="stats stats-sm">
+            <div className="stat"><div className="stat-value">{fmtMoney(jobsTotal)}</div><div className="stat-label">Trabajos (mano de obra)</div></div>
+            <div className="stat"><div className="stat-value">{fmtMoney(partsTotal)}</div><div className="stat-label">Repuestos</div></div>
+            <div className="stat stat-amber"><div className="stat-value">{fmtMoney(jobsTotal + partsTotal)}</div><div className="stat-label">Total de la orden</div></div>
+          </div>
+          <p className="muted small">El precio de cada trabajo se define al crearlo o editarlo; el de los repuestos, en la tabla de repuestos. Los técnicos no ven precios.</p>
         </Card>
       )}
 
@@ -220,6 +235,7 @@ function ItemCard({ item, isStaff, closed, onEdit, onAssign, onReplace, onChange
             <Badge tone={ITEM_STATUS[item.status].tone}>{ITEM_STATUS[item.status].label}</Badge>
             {item.specialty && <span>{item.specialty}</span>}
             <Badge tone={PRIORITY_TONE[item.priority]}>Prioridad {PRIORITY_LABELS[item.priority].toLowerCase()}</Badge>
+            {item.price !== null && <span><strong>Precio del trabajo: {fmtMoney(item.price)}</strong></span>}
             {item.estimated_date && <span>Estimado: {fmtDate(item.estimated_date)}</span>}
             {item.finished_at && <span>Finalizado: {fmtDateTime(item.finished_at)}</span>}
           </div>
@@ -281,6 +297,7 @@ function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: 
   const [f, setF] = useState({
     description: item?.description ?? '', specialty: item?.specialty ?? '', priority: (item?.priority ?? 'media') as Priority,
     estimated_date: item?.estimated_date ?? '', notes: item?.notes ?? '', result: item?.result ?? '',
+    price: item?.price !== null && item?.price !== undefined ? String(item.price) : '',
   })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
@@ -291,7 +308,7 @@ function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: 
     try {
       const base = {
         description: f.description.trim(), specialty: emptyToNull(f.specialty), priority: f.priority,
-        estimated_date: emptyToNull(f.estimated_date), notes: emptyToNull(f.notes),
+        estimated_date: emptyToNull(f.estimated_date), notes: emptyToNull(f.notes), price: numOrNull(f.price),
       }
       if (item) await updateItem(item.id, { ...base, result: emptyToNull(f.result) })
       else await createItem(orderId, base)
@@ -316,6 +333,7 @@ function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: 
           </select>
         </Field>
         <Field label="Fecha estimada"><input className="input" type="date" value={f.estimated_date} onChange={set('estimated_date')} /></Field>
+        <Field label="Precio del trabajo (mano de obra)" hint="Aparte del precio de los repuestos. Los técnicos no lo ven."><input className="input" type="number" min="0" step="0.01" value={f.price} onChange={set('price')} /></Field>
         <Field label="Observaciones" wide><textarea className="input" rows={2} value={f.notes} onChange={set('notes')} /></Field>
         {item && <Field label="Resultado final del trabajo" wide><textarea className="input" rows={2} value={f.result} onChange={set('result')} /></Field>}
         <div className="modal-actions field-wide">
@@ -329,7 +347,7 @@ function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: 
 
 function AssignModal({ item, replace, onClose, onDone }: { item: WorkItem; replace?: WorkAssignment; onClose: () => void; onDone: () => void }) {
   const ui = useUI()
-  const { data, loading, error } = useLoad(listTechnicians, [])
+  const { data, loading, error } = useLoad(listAssignable, [])
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const already = new Set((item.assignments ?? []).filter((a) => a.is_active).map((a) => a.technician_id))
@@ -352,10 +370,10 @@ function AssignModal({ item, replace, onClose, onDone }: { item: WorkItem; repla
   }
 
   return (
-    <Modal title={replace ? `Reasignar trabajo (reemplaza a ${replace.technician?.full_name ?? 'técnico'})` : 'Asignar técnicos'} onClose={onClose}>
+    <Modal title={replace ? `Reasignar trabajo (reemplaza a ${replace.technician?.full_name ?? 'técnico'})` : 'Asignar personal al trabajo'} onClose={onClose}>
       <p className="muted pre">{item.description}{item.specialty ? `\nEspecialidad requerida: ${item.specialty}` : ''}</p>
       {loading ? <Spinner /> : error ? <ErrorBox text={error} /> : !data || data.length === 0 ? (
-        <Empty text="No hay técnicos activos. El administrador puede crearlos en Usuarios." />
+        <Empty text="No hay usuarios activos. El administrador puede crearlos en Usuarios." />
       ) : (
         <div className="pick-list">
           {[...data].sort((a, b) => Number(b.specialty === item.specialty) - Number(a.specialty === item.specialty) || a.pending - b.pending).map((t) => {
@@ -365,7 +383,7 @@ function AssignModal({ item, replace, onClose, onDone }: { item: WorkItem; repla
                 <input type={replace ? 'radio' : 'checkbox'} name="tech" disabled={disabled} checked={picked.has(t.id)} onChange={() => toggle(t.id)} />
                 <span>
                   <strong>{t.full_name}</strong>
-                  <span className="muted small"> · {t.specialty ?? 'Sin especialidad'}</span>
+                  <span className="muted small"> · {ROLE_LABELS[t.role]}{t.specialty ? ` · ${t.specialty}` : ''}</span>
                   {item.specialty && t.specialty === item.specialty && <Badge tone="green">Coincide con la especialidad</Badge>}
                   {disabled && <span className="muted small"> (ya asignado)</span>}
                 </span>
@@ -532,16 +550,13 @@ function ReportSection({ order, items }: { order: WorkOrder; items: WorkItem[] }
         for (const a of it.assignments ?? []) {
           if (a.is_active || a.started_at) { const n = a.technician?.full_name; if (n) { names.add(n); techs.add(n) } }
         }
-        return { description: it.description, specialty: it.specialty, status: it.status, result: it.result, technicians: [...names] }
+        return { description: it.description, specialty: it.specialty, status: it.status, result: it.result, price: it.price === null ? null : Number(it.price), technicians: [...names] }
       })
       const doc = buildReportPdf({
         orderNumber: order.order_number,
         entryDate: order.entry_date,
         finishedDate: emptyToNull(form.completed_date) ?? (order.finished_at ? order.finished_at.slice(0, 10) : null),
-        client: {
-          name: order.client?.name ?? '—', document_id: order.client?.document_id ?? null, phone: order.client?.phone ?? null,
-          email: order.client?.email ?? null, address: order.client?.address ?? null,
-        },
+        client: { name: order.client?.name ?? '—', phone: order.client?.phone ?? null },
         truck: {
           plate: order.truck?.plate ?? '—', brand: order.truck?.brand ?? '', model: order.truck?.model ?? '',
           year: order.truck?.year ?? null, truck_type: order.truck?.truck_type ?? null,

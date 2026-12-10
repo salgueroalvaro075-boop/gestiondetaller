@@ -4,10 +4,7 @@ import type { Client } from '../types'
 
 export interface ClientInput {
   name: string
-  document_id: string | null
   phone: string | null
-  email: string | null
-  address: string | null
   notes: string | null
 }
 
@@ -21,10 +18,10 @@ export async function listClients(): Promise<Client[]> {
   return (data ?? []) as Client[]
 }
 
-export async function listClientOptions(): Promise<{ id: string; name: string; document_id: string | null }[]> {
+export async function listClientOptions(): Promise<{ id: string; name: string }[]> {
   const { data, error } = await supabase.rpc('list_client_options')
   check(error)
-  return (data ?? []) as { id: string; name: string; document_id: string | null }[]
+  return (data ?? []) as { id: string; name: string }[]
 }
 
 export async function saveClient(input: ClientInput, id?: string): Promise<Client> {

@@ -28,7 +28,7 @@ export default function Profile() {
 
   const savePw = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (pw.length < 8) { ui.error('La contraseña debe tener al menos 8 caracteres.'); return }
+    if (pw.length < 6) { ui.error('La contraseña debe tener al menos 6 caracteres.'); return }
     if (pw !== pw2) { ui.error('Las contraseñas no coinciden.'); return }
     setBusy(true)
     try { await changePassword(pw); setPw(''); setPw2(''); ui.success('Contraseña cambiada') } catch (err) { ui.error(errMsg(err)) } finally { setBusy(false) }
@@ -39,7 +39,7 @@ export default function Profile() {
       <PageHeader title="Mi perfil" />
       <Card title="Mis datos">
         <dl className="kv-grid">
-          <KV label="Correo">{profile!.email ?? '—'}</KV>
+          <KV label="ID de usuario">{profile!.username ?? profile!.email ?? '—'}</KV>
           <KV label="Rol">{ROLE_LABELS[profile!.role]}</KV>
           <KV label="Especialidad">{profile!.specialty ?? '—'}</KV>
         </dl>

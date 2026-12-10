@@ -26,7 +26,7 @@ export default function MyJobs() {
 
   return (
     <>
-      <PageHeader title="Mis trabajos" subtitle="Solo ves los trabajos que el jefe de taller te asignó." />
+      <PageHeader title="Mis trabajos" subtitle="Trabajos que te asignaron. Aquí anotas el avance, el resultado y los repuestos utilizados (solo descripción y cantidad)." />
       <div className="toolbar">
         {(['activos', 'finalizados', 'todos'] as const).map((f) => (
           <button key={f} className={`btn btn-sm ${filter === f ? 'btn-primary' : ''}`} onClick={() => setFilter(f)}>
@@ -118,7 +118,7 @@ function JobModal({ job, onClose, onSaved }: { job: MyAssignment; onClose: () =>
       </Card>
 
       <Card title="Repuestos utilizados en este trabajo">
-        <PartsPanel itemId={job.work_item_id} role="tecnico" userId={profile!.id} />
+        <PartsPanel mode="mine" itemId={job.work_item_id} role={profile!.role} userId={profile!.id} />
       </Card>
       <Card title="Documentos del trabajo">
         <DocumentsPanel scope={{ itemId: job.work_item_id }} canUpload canDelete={false} />

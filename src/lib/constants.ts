@@ -12,6 +12,13 @@ export const WORKSHOP = {
 
 export const CURRENCY = 'Bs'
 
+// Supabase exige un correo para cada cuenta. Para quien entra con "ID de usuario",
+// el sistema arma por detrás  id@LOGIN_DOMAIN  (nunca se muestra ni se envían correos).
+// Si Supabase rechazara este dominio, cambia solo esta línea por otro dominio real.
+export const LOGIN_DOMAIN = 'gmail.com'
+
+export const TRUCK_BRANDS = ['Volvo', 'Volvo VN', 'Renault', 'Otros']
+
 export type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red' | 'violet'
 
 export const ROLE_LABELS: Record<Role, string> = {

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { translateError } from '../lib/errors'
+import { toLoginEmail } from '../lib/loginId'
 import type { Profile } from '../types'
 
 interface AuthState {
@@ -54,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, loadProfile])
 
   const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(email), password })
     if (error) throw new Error(translateError(error.message))
   }, [])
 

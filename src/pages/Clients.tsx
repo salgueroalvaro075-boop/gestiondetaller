@@ -20,7 +20,7 @@ export default function Clients() {
 
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase()
-    return (data ?? []).filter((c) => !t || c.name.toLowerCase().includes(t) || (c.document_id ?? '').toLowerCase().includes(t) || (c.phone ?? '').includes(t))
+    return (data ?? []).filter((c) => !t || c.name.toLowerCase().includes(t) || (c.phone ?? '').includes(t))
   }, [data, q])
 
   return (
@@ -30,25 +30,24 @@ export default function Clients() {
         subtitle={role === 'tecnico' ? 'Aquí ves los clientes que tú registraste.' : 'Clientes del taller y sus datos de contacto.'}
         actions={<button className="btn btn-primary" onClick={() => setEditing('new')}>Nuevo cliente</button>}
       />
-      <div className="toolbar"><SearchBox value={q} onChange={setQ} placeholder="Buscar por nombre, documento o teléfono" /></div>
+      <div className="toolbar"><SearchBox value={q} onChange={setQ} placeholder="Buscar por nombre o teléfono" /></div>
       {loading && !data ? <Spinner /> : error ? <ErrorBox text={error} onRetry={() => void reload()} /> : rows.length === 0 ? (
         <Empty text={q ? 'No hay clientes que coincidan con la búsqueda.' : 'Todavía no hay clientes registrados.'} />
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Nombre / razón social</th><th>Documento / NIT</th><th>Teléfono</th><th>Correo</th><th>Registrado</th>{role !== 'tecnico' && <th>Por</th>}<th /></tr></thead>
+            <thead><tr><th>Nombre / razón social</th><th>Teléfono</th><th>Observaciones</th><th>Registrado</th>{role !== 'tecnico' && <th>Por</th>}<th /></tr></thead>
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id}>
                   <td><strong>{c.name}</strong></td>
-                  <td>{c.document_id ?? '—'}</td>
                   <td>{c.phone ?? '—'}</td>
-                  <td>{c.email ?? '—'}</td>
+                  <td className="clip">{c.notes ?? '—'}</td>
                   <td>{fmtDate(c.created_at)}</td>
                   {role !== 'tecnico' && <td>{c.creator?.full_name ?? '—'}</td>}
                   <td className="row-actions">
                     {role !== 'tecnico' && role !== undefined && <Link className="btn btn-sm" to={`/historial?cliente=${c.id}`}>Historial</Link>}
-                    {canEdit && <button className="btn btn-sm" onClick={() => setEditing(c)}>Editar</button>}
+                    {(canEdit || c.created_by === profile!.id) && <button className="btn btn-sm" onClick={() => setEditing(c)}>Editar</button>}
                   </td>
                 </tr>
               ))}
@@ -66,8 +65,7 @@ export default function Clients() {
 function ClientModal({ client, onClose, onDone }: { client: Client | null; onClose: () => void; onDone: () => void }) {
   const ui = useUI()
   const [f, setF] = useState({
-    name: client?.name ?? '', document_id: client?.document_id ?? '', phone: client?.phone ?? '',
-    email: client?.email ?? '', address: client?.address ?? '', notes: client?.notes ?? '',
+    name: client?.name ?? '', phone: client?.phone ?? '', notes: client?.notes ?? '',
   })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
@@ -77,8 +75,7 @@ function ClientModal({ client, onClose, onDone }: { client: Client | null; onClo
     setBusy(true)
     try {
       await saveClient({
-        name: f.name.trim(), document_id: emptyToNull(f.document_id), phone: emptyToNull(f.phone),
-        email: emptyToNull(f.email), address: emptyToNull(f.address), notes: emptyToNull(f.notes),
+        name: f.name.trim(), phone: emptyToNull(f.phone), notes: emptyToNull(f.notes),
       }, client?.id)
       ui.success(client ? 'Cliente actualizado' : 'Cliente registrado')
       onDone()
@@ -89,10 +86,7 @@ function ClientModal({ client, onClose, onDone }: { client: Client | null; onClo
     <Modal title={client ? 'Editar cliente' : 'Nuevo cliente'} onClose={onClose}>
       <form onSubmit={submit} className="form-grid">
         <Field label="Nombre o razón social" wide><input className="input" value={f.name} onChange={set('name')} required maxLength={200} /></Field>
-        <Field label="Documento de identidad o NIT"><input className="input" value={f.document_id} onChange={set('document_id')} maxLength={40} /></Field>
-        <Field label="Teléfono"><input className="input" value={f.phone} onChange={set('phone')} maxLength={40} /></Field>
-        <Field label="Correo electrónico" wide><input className="input" type="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label="Dirección" wide><input className="input" value={f.address} onChange={set('address')} maxLength={250} /></Field>
+        <Field label="Teléfono" wide><input className="input" value={f.phone} onChange={set('phone')} maxLength={40} /></Field>
         <Field label="Observaciones" wide><textarea className="input" rows={2} value={f.notes} onChange={set('notes')} /></Field>
         <div className="modal-actions field-wide">
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>

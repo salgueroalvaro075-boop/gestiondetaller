@@ -8,7 +8,7 @@ No necesitas CLI de Supabase, Edge Functions ni el Table Editor.
 1. Entra a https://supabase.com, crea un **New project** y espera a que termine de crearse.
 2. Ve a **Authentication → Sign In / Providers → Email** y **desactiva "Confirm email"**. Guarda.
    (Así los usuarios que crees desde el sistema podrán ingresar de inmediato.)
-3. Ve a **Authentication → Users → Add user → Create new user**. Escribe el correo y la contraseña del administrador y marca **Auto Confirm User**. Anota ese correo.
+3. Ve a **Authentication → Users → Add user → Create new user**. Escribe un correo y una contraseña para el administrador y marca **Auto Confirm User**. Anota ese correo (el administrador ingresa con él; los demás usuarios ingresan con un ID de usuario).
 4. Ve a **SQL Editor → New query**. Abre el archivo `sql/schema.sql`, copia TODO su contenido, pégalo y pulsa **Run**. Debe terminar con "Success".
 5. En otra consulta nueva abre `sql/admin.sql`, cambia `CAMBIA_ESTE_CORREO@ejemplo.com` por el correo del paso 3 y pulsa **Run**. Al final verás una fila con `role = admin`.
 6. **Bucket:** el script `schema.sql` ya crea el bucket privado `documentos-taller`. Compruébalo en **Storage**. Si no aparece, créalo a mano: **New bucket**, nombre exacto `documentos-taller`, **Public bucket: desactivado (privado)**, y vuelve a ejecutar `schema.sql`.
@@ -67,3 +67,21 @@ La aplicación es instalable (PWA). Abre la URL de Vercel (siempre con https):
 - **Computadora (Chrome o Edge):** botón **Instalar aplicación**, o el ícono de instalar en la barra de direcciones.
 
 Al instalarla se abre en su propia ventana, con su ícono. Requiere internet para consultar y guardar datos (se guardan solo la pantalla y los archivos de la app, nunca los datos del taller). Si no hay conexión, aparece un aviso. Cuando publiques una versión nueva, aparecerá "Actualizar ahora".
+
+## Actualizar una instalación que ya funciona (versión 3)
+
+1. Reemplaza los archivos del proyecto y súbelos con Git (ver `GIT_COMANDOS.md`).
+2. En Supabase → **SQL Editor** → pega de nuevo **todo** `sql/schema.sql` y pulsa **Run**. Es seguro repetirlo: no borra clientes, camiones, órdenes ni pagos. Agrega las columnas y reglas nuevas.
+3. Espera a que Vercel termine el despliegue. No hace falta tocar `admin.sql` ni las variables.
+
+## Cambios de esta versión
+
+- **Clientes:** solo nombre, teléfono y observaciones. **Camiones:** sin kilometraje; marca a elegir entre Volvo, Volvo VN, Renault u Otros. Ambos se pueden editar después de registrados (los técnicos pueden editar lo que ellos mismos registraron).
+- **Precio del trabajo** separado del precio de los repuestos. El resumen de costos de cada orden suma trabajos + repuestos.
+- **Repuestos:** quien ejecuta el trabajo solo anota descripción y cantidad (sin precios, que tampoco ve). El botón **Añadir cantidad** suma unidades a un repuesto ya anotado (5 + 3 = 8).
+- **Usuarios:** se crean con nombre, **ID de usuario** y contraseña. En el ingreso se escribe el ID (o el correo, para quien ya tenía uno).
+- **Asignaciones:** cualquier usuario activo (incluido el administrador) puede asignarse a un trabajo y lo ve en **Mis trabajos**.
+
+## Importante sobre el ID de usuario
+
+Supabase obliga a que toda cuenta tenga un correo. Por detrás el sistema usa `ID@gmail.com` (valor `LOGIN_DOMAIN` en `src/lib/constants.ts`); nunca se muestra ni se envía ningún correo. Mantén **"Confirm email" desactivado**. Si Supabase rechazara el dominio al crear un usuario, cambia solo esa línea por otro dominio real y vuelve a desplegar.
