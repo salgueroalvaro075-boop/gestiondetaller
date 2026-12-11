@@ -230,3 +230,14 @@ textarea.input { resize: vertical; }
 .toasts { bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
 .content { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 60px); }
 @media (display-mode: standalone) { body { overscroll-behavior-y: none; } }
+
+/* Creación de varios trabajos en una sola ventana */
+.job-row { display: grid; grid-template-columns: 1.4fr 0.8fr 1fr; gap: 10px 14px; align-items: start; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px dashed var(--steel-300); }
+.job-row > .field:first-child { grid-row: span 2; }
+.jr-assign { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn-plus { font-size: 28px; line-height: 1; min-width: 96px; min-height: 44px; margin-bottom: 18px; }
+@media (max-width: 600px) {
+  .job-row { grid-template-columns: 1fr; }
+  .job-row > .field:first-child { grid-row: auto; }
+  .jr-assign { grid-column: 1; }
+}

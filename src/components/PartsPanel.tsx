@@ -38,8 +38,6 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
     try { await deletePart(p.id); ui.success('Repuesto eliminado'); changed() } catch (e) { ui.error(errMsg(e)) }
   }
 
-  const cols = (staff ? 7 : 5) - (itemId && staff ? 1 : 0)
-
   return (
     <div>
       {!readOnly && (
@@ -54,9 +52,9 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
           <table className="table">
             <thead>
               <tr>
-                <th>Descripción</th>{staff && !itemId && <th>Trabajo</th>}<th className="num">Cantidad</th>
-                {staff && <><th className="num">P. unitario</th><th className="num">Importe</th></>}
-                <th>Anotó</th><th />
+                <th>Descripción</th><th className="num">Cantidad</th>
+                {staff && <th className="num">Importe</th>}
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -66,10 +64,8 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
                 return (
                   <tr key={p.id}>
                     <td>{p.description}</td>
-                    {staff && !itemId && <td className="small">{p.item?.description ?? '—'}</td>}
                     <td className="num"><strong>{p.quantity}</strong></td>
-                    {staff && <><td className="num">{p.unit_price === null ? '—' : fmtMoney(p.unit_price)}</td><td className="num">{fmtMoney(p.amount)}</td></>}
-                    <td>{p.technician?.full_name ?? (mine ? 'Yo' : '—')}</td>
+                    {staff && <td className="num">{fmtMoney(p.amount)}</td>}
                     <td className="row-actions">
                       {canTouch && <button className="btn btn-sm" onClick={() => setAdding(p)}>Añadir cantidad</button>}
                       {canTouch && <button className="btn btn-sm" onClick={() => setEditing(p)}>Editar</button>}
@@ -81,7 +77,7 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
             </tbody>
             {staff && (
               <tfoot>
-                <tr><td colSpan={cols - 3} className="num"><strong>Total repuestos</strong></td><td className="num" colSpan={2}><strong>{fmtMoney(total)}</strong></td><td colSpan={2} /></tr>
+                <tr><td colSpan={2} className="num"><strong>Total repuestos</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr>
               </tfoot>
             )}
           </table>

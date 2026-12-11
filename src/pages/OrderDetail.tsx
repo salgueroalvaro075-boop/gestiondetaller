@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Badge, Card, Empty, ErrorBox, Field, KV, Modal, PageHeader, Spinner } from '../components/ui'
 import { PartsPanel } from '../components/PartsPanel'
@@ -16,7 +16,7 @@ import { getBalance, listPayments } from '../services/payments'
 import { buildReportPdf } from '../lib/pdf'
 import {
   ASSIGNMENT_STATUS, ITEM_STATUS, ORDER_STATUS, ORDER_STATUS_KEYS, PAYMENT_METHODS, PRIORITY_LABELS,
-  PRIORITY_TONE, QUOTE_STATUS, ROLE_LABELS, SPECIALTIES,
+  PRIORITY_TONE, QUOTE_STATUS, ROLE_LABELS,
 } from '../lib/constants'
 import { emptyToNull, fmtDate, fmtDateTime, fmtMoney, fmtNum, numOrNull, orderLabel, quoteLabel } from '../lib/format'
 import { errMsg } from '../lib/errors'
@@ -181,10 +181,17 @@ export default function OrderDetail() {
       {editOrder && (
         <EditOrderModal order={o} canEditAll={isStaff} onClose={() => setEditOrder(false)} onDone={() => { setEditOrder(false); void order.reload() }} />
       )}
-      {itemModal && (
-        <ItemModal
+      {itemModal === 'new' && (
+        <NewJobsModal
           orderId={o.id}
-          item={itemModal === 'new' ? null : itemModal}
+          onClose={() => setItemModal(null)}
+          onChanged={refreshAll}
+          onDone={() => { setItemModal(null); refreshAll() }}
+        />
+      )}
+      {itemModal && itemModal !== 'new' && (
+        <ItemModal
+          item={itemModal}
           onClose={() => setItemModal(null)}
           onDone={() => { setItemModal(null); refreshAll() }}
         />
@@ -233,10 +240,8 @@ function ItemCard({ item, isStaff, closed, onEdit, onAssign, onReplace, onChange
           <strong className="item-title">{item.description}</strong>
           <div className="job-meta">
             <Badge tone={ITEM_STATUS[item.status].tone}>{ITEM_STATUS[item.status].label}</Badge>
-            {item.specialty && <span>{item.specialty}</span>}
             <Badge tone={PRIORITY_TONE[item.priority]}>Prioridad {PRIORITY_LABELS[item.priority].toLowerCase()}</Badge>
             {item.price !== null && <span><strong>Precio del trabajo: {fmtMoney(item.price)}</strong></span>}
-            {item.estimated_date && <span>Estimado: {fmtDate(item.estimated_date)}</span>}
             {item.finished_at && <span>Finalizado: {fmtDateTime(item.finished_at)}</span>}
           </div>
         </div>
@@ -292,12 +297,11 @@ function ItemCard({ item, isStaff, closed, onEdit, onAssign, onReplace, onChange
   )
 }
 
-function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: WorkItem | null; onClose: () => void; onDone: () => void }) {
+function ItemModal({ item, onClose, onDone }: { item: WorkItem; onClose: () => void; onDone: () => void }) {
   const ui = useUI()
   const [f, setF] = useState({
-    description: item?.description ?? '', specialty: item?.specialty ?? '', priority: (item?.priority ?? 'media') as Priority,
-    estimated_date: item?.estimated_date ?? '', notes: item?.notes ?? '', result: item?.result ?? '',
-    price: item?.price !== null && item?.price !== undefined ? String(item.price) : '',
+    description: item.description, priority: item.priority as Priority, notes: item.notes ?? '', result: item.result ?? '',
+    price: item.price !== null && item.price !== undefined ? String(item.price) : '',
   })
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
@@ -306,41 +310,172 @@ function ItemModal({ orderId, item, onClose, onDone }: { orderId: string; item: 
     e.preventDefault()
     setBusy(true)
     try {
-      const base = {
-        description: f.description.trim(), specialty: emptyToNull(f.specialty), priority: f.priority,
-        estimated_date: emptyToNull(f.estimated_date), notes: emptyToNull(f.notes), price: numOrNull(f.price),
-      }
-      if (item) await updateItem(item.id, { ...base, result: emptyToNull(f.result) })
-      else await createItem(orderId, base)
-      ui.success(item ? 'Trabajo actualizado' : 'Trabajo creado')
+      await updateItem(item.id, {
+        description: f.description.trim(), priority: f.priority, price: numOrNull(f.price),
+        notes: emptyToNull(f.notes), result: emptyToNull(f.result),
+      })
+      ui.success('Trabajo actualizado')
       onDone()
     } catch (err) { ui.error(errMsg(err)); setBusy(false) }
   }
 
   return (
-    <Modal title={item ? 'Editar trabajo' : 'Nuevo trabajo'} onClose={onClose}>
+    <Modal title="Editar trabajo" onClose={onClose}>
       <form onSubmit={submit} className="form-grid">
         <Field label="Descripción del trabajo" wide><textarea className="input" rows={3} value={f.description} onChange={set('description')} required /></Field>
-        <Field label="Especialidad requerida">
-          <select className="input" value={f.specialty} onChange={set('specialty')}>
-            <option value="">Sin especificar</option>
-            {SPECIALTIES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </Field>
         <Field label="Prioridad">
           <select className="input" value={f.priority} onChange={set('priority')}>
             {(Object.keys(PRIORITY_LABELS) as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}
           </select>
         </Field>
-        <Field label="Fecha estimada"><input className="input" type="date" value={f.estimated_date} onChange={set('estimated_date')} /></Field>
-        <Field label="Precio del trabajo (mano de obra)" hint="Aparte del precio de los repuestos. Los técnicos no lo ven."><input className="input" type="number" min="0" step="0.01" value={f.price} onChange={set('price')} /></Field>
+        <Field label="Precio del trabajo (mano de obra)" hint="Aparte del precio de los repuestos. Los técnicos no lo ven.">
+          <input className="input" type="number" min="0" step="0.01" value={f.price} onChange={set('price')} />
+        </Field>
         <Field label="Observaciones" wide><textarea className="input" rows={2} value={f.notes} onChange={set('notes')} /></Field>
-        {item && <Field label="Resultado final del trabajo" wide><textarea className="input" rows={2} value={f.result} onChange={set('result')} /></Field>}
+        <Field label="Resultado final del trabajo" wide><textarea className="input" rows={2} value={f.result} onChange={set('result')} /></Field>
         <div className="modal-actions field-wide">
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
         </div>
       </form>
+    </Modal>
+  )
+}
+
+interface JobRow { key: number; description: string; priority: Priority; price: string; people: string[] }
+
+function NewJobsModal({ orderId, onClose, onChanged, onDone }: { orderId: string; onClose: () => void; onChanged: () => void; onDone: () => void }) {
+  const ui = useUI()
+  const people = useLoad(listAssignable, [])
+  const nextKey = useRef(2)
+  const [rows, setRows] = useState<JobRow[]>([{ key: 1, description: '', priority: 'media', price: '', people: [] }])
+  const [notes, setNotes] = useState('')
+  const [pickFor, setPickFor] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const patch = (key: number, p: Partial<JobRow>) => setRows((r) => r.map((x) => (x.key === key ? { ...x, ...p } : x)))
+  const addRow = () => setRows((r) => [...r, { key: nextKey.current++, description: '', priority: 'media', price: '', people: [] }])
+  const removeRow = (key: number) => setRows((r) => (r.length > 1 ? r.filter((x) => x.key !== key) : r))
+  const nameOf = (id: string) => (people.data ?? []).find((p) => p.id === id)?.full_name ?? '—'
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const filled = rows.filter((r) => r.description.trim())
+    if (filled.length === 0) { ui.error('Escribe la descripción de al menos un trabajo.'); return }
+    setBusy(true)
+    const failed: JobRow[] = []
+    const assignProblems: string[] = []
+    let saved = 0
+    let firstError = ''
+    for (const r of filled) {
+      try {
+        const id = await createItem(orderId, {
+          description: r.description.trim(), priority: r.priority, price: numOrNull(r.price), notes: emptyToNull(notes),
+        })
+        saved++
+        for (const pid of r.people) {
+          try { await assignTechnician(id, pid) } catch (err) { assignProblems.push(`${nameOf(pid)}: ${errMsg(err)}`) }
+        }
+      } catch (err) {
+        failed.push(r)
+        if (!firstError) firstError = errMsg(err)
+      }
+    }
+    setBusy(false)
+    if (failed.length > 0) {
+      setRows(failed)
+      onChanged()
+      ui.error(`Se guardaron ${saved} de ${filled.length} trabajos. Pendientes en pantalla. Motivo: ${firstError}`)
+      return
+    }
+    if (assignProblems.length > 0) ui.error(`Trabajos guardados, pero hubo problemas al asignar: ${assignProblems.join(' · ')}`)
+    else ui.success(saved === 1 ? 'Trabajo creado' : `${saved} trabajos creados`)
+    onDone()
+  }
+
+  return (
+    <Modal title="Nuevo trabajo" onClose={onClose} wide>
+      <form onSubmit={submit}>
+        {rows.map((r, idx) => (
+          <div key={r.key} className="job-row">
+            <Field label={rows.length > 1 ? `Descripción del trabajo ${idx + 1}` : 'Descripción del trabajo'}>
+              <textarea className="input" rows={4} value={r.description} onChange={(e) => patch(r.key, { description: e.target.value })} />
+            </Field>
+            <Field label="Prioridad">
+              <select className="input" value={r.priority} onChange={(e) => patch(r.key, { priority: e.target.value as Priority })}>
+                {(Object.keys(PRIORITY_LABELS) as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}
+              </select>
+            </Field>
+            <Field label="Precio del trabajo (mano de obra)">
+              <input className="input" type="number" min="0" step="0.01" value={r.price} onChange={(e) => patch(r.key, { price: e.target.value })} />
+            </Field>
+            <div className="jr-assign">
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setPickFor(r.key)}>
+                {r.people.length ? 'Cambiar técnico' : 'Asignar técnico'}
+              </button>
+              {r.people.length > 0 && (
+                <div className="chips">{r.people.map((id) => <span key={id} className="chip">{nameOf(id)}</span>)}</div>
+              )}
+              {rows.length > 1 && <button type="button" className="btn btn-sm btn-danger-ghost" onClick={() => removeRow(r.key)}>Quitar este trabajo</button>}
+            </div>
+          </div>
+        ))}
+
+        <button type="button" className="btn btn-primary btn-plus" onClick={addRow} aria-label="Agregar otro trabajo" title="Agregar otro trabajo">+</button>
+
+        <Field label="Observaciones (se aplican a los trabajos que crees ahora)" wide>
+          <textarea className="input" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </Field>
+        <div className="modal-actions">
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      </form>
+
+      {pickFor !== null && (
+        <PeoplePicker
+          people={people.data ?? []}
+          loading={people.loading}
+          selected={rows.find((x) => x.key === pickFor)?.people ?? []}
+          onClose={() => setPickFor(null)}
+          onConfirm={(ids) => { patch(pickFor, { people: ids }); setPickFor(null) }}
+        />
+      )}
+    </Modal>
+  )
+}
+
+function PeoplePicker({ people, loading, selected, onClose, onConfirm }: {
+  people: { id: string; full_name: string; role: keyof typeof ROLE_LABELS; specialty: string | null; pending: number }[]
+  loading: boolean; selected: string[]; onClose: () => void; onConfirm: (ids: string[]) => void
+}) {
+  const [picked, setPicked] = useState<Set<string>>(new Set(selected))
+  const toggle = (id: string) => {
+    const n = new Set(picked)
+    if (n.has(id)) n.delete(id); else n.add(id)
+    setPicked(n)
+  }
+  return (
+    <Modal title="Asignar técnico" onClose={onClose}>
+      {loading ? <Spinner /> : people.length === 0 ? <Empty text="No hay usuarios activos. El administrador puede crearlos en Usuarios." /> : (
+        <div className="pick-list">
+          {people.map((t) => (
+            <label key={t.id} className="pick">
+              <input type="checkbox" checked={picked.has(t.id)} onChange={() => toggle(t.id)} />
+              <span>
+                <strong>{t.full_name}</strong>
+                <span className="muted small"> · {ROLE_LABELS[t.role]}{t.specialty ? ` · ${t.specialty}` : ''}</span>
+              </span>
+              <span className="muted small">{t.pending} {t.pending === 1 ? 'trabajo pendiente' : 'trabajos pendientes'}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <p className="muted small">Puedes elegir uno o varios. La asignación se guarda al pulsar "Guardar" en el trabajo.</p>
+      <div className="modal-actions">
+        <button className="btn" onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary" onClick={() => onConfirm([...picked])}>Aceptar</button>
+      </div>
     </Modal>
   )
 }
@@ -371,12 +506,12 @@ function AssignModal({ item, replace, onClose, onDone }: { item: WorkItem; repla
 
   return (
     <Modal title={replace ? `Reasignar trabajo (reemplaza a ${replace.technician?.full_name ?? 'técnico'})` : 'Asignar personal al trabajo'} onClose={onClose}>
-      <p className="muted pre">{item.description}{item.specialty ? `\nEspecialidad requerida: ${item.specialty}` : ''}</p>
+      <p className="muted pre">{item.description}</p>
       {loading ? <Spinner /> : error ? <ErrorBox text={error} /> : !data || data.length === 0 ? (
         <Empty text="No hay usuarios activos. El administrador puede crearlos en Usuarios." />
       ) : (
         <div className="pick-list">
-          {[...data].sort((a, b) => Number(b.specialty === item.specialty) - Number(a.specialty === item.specialty) || a.pending - b.pending).map((t) => {
+          {[...data].sort((a, b) => a.pending - b.pending).map((t) => {
             const disabled = already.has(t.id)
             return (
               <label key={t.id} className={`pick ${disabled ? 'pick-disabled' : ''}`}>
@@ -384,7 +519,6 @@ function AssignModal({ item, replace, onClose, onDone }: { item: WorkItem; repla
                 <span>
                   <strong>{t.full_name}</strong>
                   <span className="muted small"> · {ROLE_LABELS[t.role]}{t.specialty ? ` · ${t.specialty}` : ''}</span>
-                  {item.specialty && t.specialty === item.specialty && <Badge tone="green">Coincide con la especialidad</Badge>}
                   {disabled && <span className="muted small"> (ya asignado)</span>}
                 </span>
                 <span className="muted small">{t.pending} {t.pending === 1 ? 'trabajo pendiente' : 'trabajos pendientes'}</span>

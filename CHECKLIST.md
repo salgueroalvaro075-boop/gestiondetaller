@@ -29,3 +29,10 @@ Este código se escribió sin poder compilarlo ni ejecutarlo. Nada de esto está
 - [ ] Administrador/jefe ponen precio a los repuestos desde la orden.
 - [ ] Crear usuario con nombre + ID + contraseña; ingresa con ese ID. ID repetido da error claro.
 - [ ] Asignar un trabajo al administrador y a un recepcionista; lo ven en "Mis trabajos" y pueden actualizarlo.
+
+## Pruebas de la versión 4
+- [ ] "Nuevo trabajo" muestra descripción, prioridad, precio y "Asignar técnico" (sin especialidad ni fecha estimada).
+- [ ] El botón "+" agrega otro bloque de trabajo; "Quitar este trabajo" lo elimina; Guardar crea todos.
+- [ ] Los técnicos elegidos al crear aparecen asignados en cada trabajo y lo ven en "Mis trabajos".
+- [ ] Si un trabajo falla al guardar, los ya guardados no se repiten y el que falló queda en pantalla.
+- [ ] Tabla de repuestos de la orden: solo Descripción, Cantidad e Importe (más los botones).

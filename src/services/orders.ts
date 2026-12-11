@@ -90,17 +90,16 @@ export async function listItems(orderId: string): Promise<WorkItem[]> {
 
 export interface ItemInput {
   description: string
-  specialty: string | null
   priority: Priority
-  estimated_date: string | null
-  notes: string | null
   price: number | null
+  notes: string | null
   result?: string | null
 }
 
-export async function createItem(orderId: string, input: ItemInput): Promise<void> {
-  const { error } = await supabase.from('work_items').insert({ ...input, order_id: orderId })
+export async function createItem(orderId: string, input: ItemInput): Promise<string> {
+  const { data, error } = await supabase.from('work_items').insert({ ...input, order_id: orderId }).select('id').single()
   check(error)
+  return (data as { id: string }).id
 }
 
 export async function updateItem(id: string, input: Partial<ItemInput>): Promise<void> {
