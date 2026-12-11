@@ -699,7 +699,7 @@ function ReportSection({ order, items }: { order: WorkOrder; items: WorkItem[] }
         reportedProblem: order.reported_problem,
         diagnosisPerformed: emptyToNull(form.diagnosis_performed),
         items: pdfItems,
-        parts: parts.map((p) => ({ description: p.description, quantity: Number(p.quantity), unit_price: p.unit_price === null ? null : Number(p.unit_price), amount: Number(p.amount), item: p.item?.description ?? '—' })),
+        parts: parts.map((p) => ({ description: p.description, quantity: Number(p.quantity), unit_price: p.unit_price === null ? null : Number(p.unit_price), amount: Number(p.amount) })),
         technicians: [...techs],
         finalObservations: emptyToNull(form.final_observations),
         recommendations: emptyToNull(form.recommendations),

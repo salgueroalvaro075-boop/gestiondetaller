@@ -53,7 +53,7 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
             <thead>
               <tr>
                 <th>Descripción</th><th className="num">Cantidad</th>
-                {staff && <th className="num">Importe</th>}
+                {staff && <><th className="num">P. unitario</th><th className="num">Importe</th></>}
                 <th />
               </tr>
             </thead>
@@ -65,7 +65,7 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
                   <tr key={p.id}>
                     <td>{p.description}</td>
                     <td className="num"><strong>{p.quantity}</strong></td>
-                    {staff && <td className="num">{fmtMoney(p.amount)}</td>}
+                    {staff && <><td className="num">{p.unit_price === null ? '—' : fmtMoney(p.unit_price)}</td><td className="num">{fmtMoney(p.amount)}</td></>}
                     <td className="row-actions">
                       {canTouch && <button className="btn btn-sm" onClick={() => setAdding(p)}>Añadir cantidad</button>}
                       {canTouch && <button className="btn btn-sm" onClick={() => setEditing(p)}>Editar</button>}
@@ -77,7 +77,7 @@ export function PartsPanel({ mode, orderId, itemId, items, role, userId, readOnl
             </tbody>
             {staff && (
               <tfoot>
-                <tr><td colSpan={2} className="num"><strong>Total repuestos</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr>
+                <tr><td colSpan={3} className="num"><strong>Total repuestos</strong></td><td className="num"><strong>{fmtMoney(total)}</strong></td><td /></tr>
               </tfoot>
             )}
           </table>

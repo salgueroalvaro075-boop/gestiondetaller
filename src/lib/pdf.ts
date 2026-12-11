@@ -13,7 +13,7 @@ export interface ReportPdfData {
   reportedProblem: string
   diagnosisPerformed: string | null
   items: { description: string; specialty: string | null; status: ItemStatus; result: string | null; price: number | null; technicians: string[] }[]
-  parts: { description: string; quantity: number; unit_price: number | null; amount: number; item: string }[]
+  parts: { description: string; quantity: number; unit_price: number | null; amount: number }[]
   technicians: string[]
   finalObservations: string | null
   recommendations: string | null
@@ -204,10 +204,10 @@ export function buildReportPdf(d: ReportPdfData): jsPDF {
   if (d.parts.length === 0) paragraph('No se registraron repuestos.')
   else {
     table(
-      ['Descripción', 'Trabajo', 'Cant.', 'P. unit.', 'Importe'],
-      [38, 28, 10, 16, 18],
-      d.parts.map((p) => [p.description, p.item, String(p.quantity), money(p.unit_price), money(p.amount)]),
-      [2, 3, 4],
+      ['Descripción', 'Cant.', 'P. unit.', 'Importe'],
+      [54, 12, 20, 22],
+      d.parts.map((p) => [p.description, String(p.quantity), money(p.unit_price), money(p.amount)]),
+      [1, 2, 3],
     )
     const sum = d.parts.reduce((s, p) => s + Number(p.amount), 0)
     need(8)
